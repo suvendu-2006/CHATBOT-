@@ -1,4 +1,37 @@
+import { auth, onAuthStateChanged, doc, setDoc, db, getDoc, signOut } from './firebase-config.js?v=8';
+
 let P0, P1, searchIndex = [], currentPage = '';
+let currentUser = null;
+let appLoaded = false;
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toast-container');
+  if(!container) return;
+  const t = document.createElement('div');
+  t.style.cssText = `padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;color:#fff;background:${type==='success'?'rgba(34,197,94,.9)':'rgba(239,68,68,.9)'};backdrop-filter:blur(10px);box-shadow:0 4px 12px rgba(0,0,0,.2);transition:opacity 0.3s, transform 0.3s;transform:translateY(20px);opacity:0;pointer-events:all;`;
+  t.textContent = message;
+  container.appendChild(t);
+  requestAnimationFrame(() => { t.style.transform = 'translateY(0)'; t.style.opacity = '1'; });
+  setTimeout(() => {
+    t.style.transform = 'translateY(20px)'; t.style.opacity = '0';
+    setTimeout(() => t.remove(), 300);
+  }, 3000);
+}
+
+onAuthStateChanged(auth, async (user) => {
+  const loader = document.getElementById('auth-loading');
+  if (!user) {
+    window.location.href = 'login.html';
+    return;
+  }
+  currentUser = user;
+  
+  if (!appLoaded) {
+    await loadData();
+    if(loader) loader.style.display = 'none';
+    appLoaded = true;
+  }
+});
 
 function makeUrl(l) {
   if (!l) return '#';
@@ -42,7 +75,7 @@ async function loadData() {
     if (!r0.ok) throw new Error(`p0.json failed: ${r0.statusText}`);
     if (!r1.ok) throw new Error(`p1.json failed: ${r1.statusText}`);
     P0 = await r0.json(); P1 = await r1.json();
-    buildLanding(); buildPhase0(); buildPath1(); handleRoute(); initParticles(); loadProgress();
+    buildLanding(); buildPhase0(); buildPath1(); handleRoute(); initParticles(); await loadProgress();
   } catch (e) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     const hero = document.getElementById('page-landing');
@@ -83,6 +116,9 @@ function updateNav(page) {
     P1.months.forEach(m => nl.appendChild(el('button', { className: 'nav-month-link', textContent: `Month ${m.month}`, onClick: () => scrollToEl(`p1m${m.month}`) })));
   }
   nl.appendChild(el('button', { className: 'nav-search-btn', onClick: openSearch, 'aria-label': 'Search' }, ['Search ', el('kbd', { textContent: '⌘K' })]));
+  
+  // Add logout button
+  nl.appendChild(el('button', { className: 'nav-search-btn', style: { marginLeft: '8px', borderStyle:'dashed', borderColor:'rgba(239,68,68,0.3)', color:'rgba(239,68,68,0.8)' }, onClick: () => signOut(auth) }, ['Logout']));
 }
 
 function buildLanding() {
@@ -413,7 +449,7 @@ function toggleWeek(id) {
   }
 }
 
-function updateProgress() {
+async function updateProgress(e) {
   const cbs = document.querySelectorAll('[data-week]');
   const state = {};
   cbs.forEach(cb => {
@@ -421,10 +457,23 @@ function updateProgress() {
     const card = document.getElementById(cb.dataset.week);
     if(card) card.classList.toggle('completed', cb.checked);
   });
-  localStorage.setItem('jarvis_progress', JSON.stringify(state));
   
+  updateProgressUI();
+
+  if (e && currentUser) {
+    try {
+      await setDoc(doc(db, 'users', currentUser.uid), { progress: state }, { merge: true });
+      showToast('Progress saved', 'success');
+    } catch (err) {
+      showToast('Offline — will sync later', 'error');
+    }
+  }
+}
+
+function updateProgressUI() {
   const prefix = currentPage === 'phase0' ? 'p0w' : currentPage === 'path1' ? 'p1m' : '';
   let total = 0, done = 0;
+  const cbs = document.querySelectorAll('[data-week]');
   cbs.forEach(cb => {
     if(!prefix || cb.dataset.week.startsWith(prefix)) {
       total++;
@@ -434,18 +483,25 @@ function updateProgress() {
   if(total > 0) {
     document.getElementById('progress-circle').style.strokeDashoffset = 87.96 * (1 - done/total);
   }
-  document.getElementById('progress-text').textContent = `${done} / ${total} weeks`;
+  const pt = document.getElementById('progress-text');
+  if(pt) pt.textContent = `${done} / ${total} weeks`;
 }
 
-function loadProgress() {
+async function loadProgress() {
+  if (!currentUser) return;
   try {
-    const st = JSON.parse(localStorage.getItem('jarvis_progress') || '{}');
-    Object.entries(st).forEach(([id, checked]) => {
-      const cb = document.querySelector(`[data-week="${id}"]`);
-      if(cb) cb.checked = checked;
-    });
-  } catch(e) {}
-  updateProgress();
+    const docSnap = await getDoc(doc(db, 'users', currentUser.uid));
+    if (docSnap.exists()) {
+      const state = docSnap.data().progress || {};
+      Object.entries(state).forEach(([id, checked]) => {
+        const cb = document.querySelector(`[data-week="${id}"]`);
+        if(cb) cb.checked = checked;
+      });
+    }
+  } catch(e) {
+    showToast('Working offline', 'error');
+  }
+  updateProgressUI();
 }
 
 // === PARTICLES ===
@@ -572,5 +628,3 @@ function goTo(page, id) {
     if (b && !b.classList.contains('open')) toggleWeek(id);
   }, 200);
 }
-
-loadData();

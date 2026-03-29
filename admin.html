@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard — Jarvis AI Project</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
+<style>
+  .admin-container {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 100px 24px 48px;
+  }
+  .loading-state {
+    text-align: center;
+    padding: 60px;
+    font-weight: 600;
+    color: rgba(255,255,255,.5);
+  }
+</style>
+</head>
+<body>
+<div id="cursor-glow"></div>
+
+<nav id="navbar">
+  <a href="index.html" class="nav-logo">Jarvis<span>AI</span></a>
+  <div class="nav-links">
+    <button class="nav-search-btn" style="border-style:dashed;border-color:rgba(239,68,68,0.3);color:rgba(239,68,68,0.8);" id="logout-btn">Logout</button>
+  </div>
+</nav>
+
+<div class="admin-container">
+  <div class="section-badge badge-blue">Admin Dashboard</div>
+  <h1 class="section-title" style="margin-bottom:32px;">Team Progress</h1>
+  
+  <div class="glass-card blue-glow" style="overflow-x:auto;">
+    <div id="admin-content">
+      <div class="loading-state">Fetching team data...</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { auth, db, onAuthStateChanged, collection, getDocs, signOut, ADMIN_UID } from './firebase-config.js?v=8';
+
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    if (user.uid !== ADMIN_UID) {
+      document.getElementById('admin-content').innerHTML = `
+        <div style="text-align:center;padding:40px;color:#ef4444;font-weight:600;">
+          Access Denied. You are not an administrator.
+        </div>
+      `;
+      return;
+    }
+
+    try {
+      const querySnapshot = await getDocs(collection(db, 'users'));
+      let html = `
+        <table class="premium-table">
+          <thead>
+            <tr>
+              <th>User Email</th>
+              <th>Tasks Completed</th>
+              <th>Joined Date</th>
+            </tr>
+          </thead>
+          <tbody>
+      `;
+      
+      let count = 0;
+      querySnapshot.forEach((docSnap) => {
+        count++;
+        const data = docSnap.data();
+        const email = esc(data.email || 'Unknown');
+        const progress = data.progress || {};
+        const completedCount = Object.values(progress).filter(Boolean).length;
+        const joined = esc(data.createdAt ? new Date(data.createdAt).toLocaleDateString() : 'Unknown');
+        
+        html += `
+          <tr>
+            <td style="font-weight:600;">${email}</td>
+            <td><div class="badge-green section-badge" style="margin:0;padding:2px 8px;">${completedCount} tasks</div></td>
+            <td>${joined}</td>
+          </tr>
+        `;
+      });
+
+      if (count === 0) {
+        html += `<tr><td colspan="3" style="text-align:center;padding:24px;">No team members found.</td></tr>`;
+      }
+
+      html += `</tbody></table>`;
+      document.getElementById('admin-content').innerHTML = html;
+    } catch (error) {
+      document.getElementById('admin-content').innerHTML = `
+        <div style="text-align:center;padding:40px;color:#ef4444;font-weight:600;">
+          Failed to load users. Please check your Firestore rules.<br><br>
+          <span style="font-size:12px;opacity:0.7;">${esc(error.message)}</span>
+        </div>
+      `;
+    }
+  });
+
+  const cursorGlow = document.getElementById('cursor-glow');
+  document.addEventListener('mousemove', e => {
+    if(cursorGlow && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cursorGlow.style.setProperty('--x', e.clientX + 'px');
+      cursorGlow.style.setProperty('--y', e.clientY + 'px');
+    }
+  });
+</script>
+</body>
+</html>

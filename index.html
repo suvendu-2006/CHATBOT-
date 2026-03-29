@@ -15,11 +15,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="auth-loading" style="position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+  <div class="hero-badge"><span class="dot"></span> Authenticating...</div>
+</div>
+<div id="toast-container" style="position:fixed;bottom:24px;left:24px;z-index:99999;display:flex;flex-direction:column;gap:10px;pointer-events:none;"></div>
 <div id="cursor-glow"></div>
-
 <nav id="navbar">
   <a href="#" class="nav-logo">Jarvis<span>AI</span></a>
   <div class="nav-links" id="nav-links"></div>
@@ -63,6 +68,6 @@
   <span id="progress-text">0 / 24 weeks</span>
 </div>
 
-<script src="script.js?v=2"></script>
+<script type="module" src="script.js?v=8"></script>
 </body>
 </html>
